@@ -1,11 +1,7 @@
 {
-  "description": "Index dynamique - Généré automatiquement au démarrage du serveur",
-  "totalRoles": 64,
+  "description": "Index dynamique des fichiers de rôles - Généré automatiquement par generate-roles-index.js",
+  "totalRoles": 63,
   "roles": [
-    {
-      "id": "template",
-      "file": "00-template"
-    },
     {
       "id": "Cupidon",
       "file": "01-Cupidon"

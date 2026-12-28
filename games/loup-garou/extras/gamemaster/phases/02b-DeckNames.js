@@ -7,6 +7,18 @@
 // (Les helpers lg* viennent de 02-TableAndRename.js, chargé avant.)
 // ========================================
 
+// Symbole de siège : ①..⑳ ㉑..㉟ ㊱..㊿ (max 50 joueurs)
+function lgSeatSym(n) {
+  if (n >= 1 && n <= 20) return String.fromCodePoint(0x2460 + n - 1);
+  if (n >= 21 && n <= 35) return String.fromCodePoint(0x3251 + n - 21);
+  if (n >= 36 && n <= 50) return String.fromCodePoint(0x32B1 + n - 36);
+  return '(' + n + ')';
+}
+// Retire un éventuel symbole de siège en tête d'un nom ("③ Marion" -> "Marion")
+function lgStripSeat(name) {
+  return String(name || '').replace(/^(?:[①-⑳㉑-㉟㊱-㊿]|\(\d+\))\s*/, '').trim();
+}
+
 function _randomNamePool() {
   // Réutilise un générateur global si dispo, sinon petit pool de secours
   try {
@@ -34,8 +46,9 @@ function renderDeckNames(gameUI) {
   } catch (_) {}
 
   const profiles = (typeof lgGetProfiles === 'function') ? lgGetProfiles() : [];
-  const usedNames = new Set(players.map(p => (p.name || '').trim()).filter(Boolean));
-  const placedCount = usedNames.size;
+  // Comparaison sans le symbole de siège ("③ Marion" compte comme "Marion")
+  const usedNames = new Set(players.map(p => lgStripSeat(p.name)).filter(Boolean));
+  const placedCount = players.filter(p => (p.name || '').trim()).length;
 
   const chipBase = 'border:1px solid rgba(199,125,255,0.45); border-radius:12px; padding:4px 12px; font-size:12px; cursor:pointer; color:#e8e8f0; background:rgba(80,60,140,0.5);';
   const chips = profiles.map((n, i) => {
@@ -64,6 +77,17 @@ function renderDeckNames(gameUI) {
       </h2>
       <div style="padding:7px 12px; background:rgba(129,223,247,0.1); border-bottom:1px solid rgba(199,125,255,0.2); font-size:11px; color:#bfe9ff; line-height:1.35;">
         ℹ️ Mets les prénoms <b>dans l'ordre où les joueurs sont assis</b> (sens de passage de la tablette). Ça rendra la révélation plus simple : la tablette passe de main en main dans cet ordre.
+      </div>
+
+      <div style="padding:8px 12px; display:flex; gap:8px; background:rgba(102,217,153,0.08); border-bottom:1px solid rgba(199,125,255,0.2);">
+        <button id="dnSeatNums" style="flex:1; border:none; border-radius:8px; padding:10px 8px; font-size:13px; font-weight:800; cursor:pointer; color:#fff; background:linear-gradient(135deg, #2e7d5b, #5174db);"
+          title="Numérote tous les sièges : les slots vides deviennent ①②③…, les prénoms déjà placés gardent leur numéro devant.">
+          ⚡ Sièges numérotés ①②③
+        </button>
+        <button id="dnLastTable" style="flex:1; border:none; border-radius:8px; padding:10px 8px; font-size:13px; font-weight:800; cursor:pointer; color:#fff; background:linear-gradient(135deg, #5174db, #8a5fd6);"
+          title="Reprend l'ordre de la dernière partie : pas besoin de tout re-cliquer si tu as juste ajouté ou retiré un joueur.">
+          ↻ Dernière table
+        </button>
       </div>
 
       <div style="padding:8px 10px; background:linear-gradient(135deg, rgba(20,25,45,0.9), rgba(30,35,55,0.9)); border-bottom:1px solid rgba(199,125,255,0.2);">
@@ -100,9 +124,11 @@ function attachDeckNamesEvents(gameUI) {
     name = String(name || '').trim();
     if (!name) return;
     const players = gm.state.players || [];
-    const slot = players.find(p => !(p.name || '').trim());
+    // Premier slot vide OU "numéro de siège seul" (③ sans prénom)
+    const slot = players.find(p => !lgStripSeat(p.name));
     if (!slot) return; // tout est plein
-    slot.name = name;
+    const raw = (slot.name || '').trim();
+    slot.name = raw ? raw + ' ' + name : name; // garde le ③ devant si présent
     gm.saveState();
     gameUI.render();
   };
@@ -164,6 +190,30 @@ function attachDeckNamesEvents(gameUI) {
   };
   document.getElementById('dnAdd')?.addEventListener('click', doAdd);
   addInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } });
+
+  // ⚡ Sièges numérotés : slot vide -> "③", slot déjà nommé -> "③ Marion".
+  // Re-cliquer renumérote proprement (les anciens numéros sont d'abord retirés).
+  document.getElementById('dnSeatNums')?.addEventListener('click', () => {
+    const players = gm.state.players || [];
+    players.forEach((p, idx) => {
+      const base = lgStripSeat(p.name);
+      p.name = lgSeatSym(idx + 1) + (base ? ' ' + base : '');
+    });
+    gm.saveState();
+    gameUI.render();
+  });
+
+  // ↻ Dernière table : reprend l'ordre sauvegardé de la partie précédente.
+  // Pratique quand on ajoute juste 1 joueur : l'ordre connu revient, il ne
+  // reste qu'à placer le nouveau (slots restants) — rien à re-cliquer.
+  document.getElementById('dnLastTable')?.addEventListener('click', () => {
+    const last = (typeof lgGetLastTable === 'function') ? lgGetLastTable() : [];
+    if (!last.length) { alert('Aucune table précédente enregistrée.'); return; }
+    const players = gm.state.players || [];
+    players.forEach((p, idx) => { p.name = last[idx] ? String(last[idx]) : ''; });
+    gm.saveState();
+    gameUI.render();
+  });
 
   document.getElementById('dnRandom')?.addEventListener('click', () => {
     const players = gm.state.players || [];
